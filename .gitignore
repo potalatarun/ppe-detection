@@ -1,0 +1,10 @@
+cat > .gitignore << 'EOF'
+venv/
+__pycache__/
+*.pyc
+.env
+model/weights/*.pt
+data/
+runs/
+*.egg-info/
+.DS_Store

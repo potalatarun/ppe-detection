@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>PPE Detection System</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: #0f1117;
+      color: #e0e0e0;
+      min-height: 100vh;
+    }
+
+    /* ── Header ── */
+    header {
+      background: #1a1d27;
+      border-bottom: 1px solid #2a2d3a;
+      padding: 16px 32px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    header .dot {
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      background: #ef4444;
+      animation: pulse 1.5s infinite;
+    }
+    header .dot.active { background: #22c55e; animation: none; }
+    header h1 { font-size: 18px; font-weight: 600; color: #f0f0f0; }
+    header span { font-size: 13px; color: #888; margin-left: auto; }
+
+    /* ── Layout ── */
+    .container {
+      display: grid;
+      grid-template-columns: 1fr 320px;
+      gap: 20px;
+      padding: 24px 32px;
+      max-width: 1400px;
+      margin: 0 auto;
+    }
+
+    /* ── Video panel ── */
+    .video-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .video-wrapper {
+      position: relative;
+      background: #1a1d27;
+      border: 1px solid #2a2d3a;
+      border-radius: 12px;
+      overflow: hidden;
+      aspect-ratio: 16/9;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    #outputCanvas {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: none;
+    }
+
+    .placeholder {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      color: #555;
+    }
+    .placeholder svg { width: 48px; height: 48px; }
+    .placeholder p { font-size: 14px; }
+
+    /* Controls */
+    .controls {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      padding: 10px 20px;
+      border-radius: 8px;
+      border: none;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    #startBtn {
+      background: #2563eb;
+      color: white;
+    }
+    #startBtn:hover { background: #1d4ed8; }
+    #startBtn:disabled { background: #1e3a6e; color: #666; cursor: not-allowed; }
+
+    #stopBtn {
+      background: #1a1d27;
+      color: #e0e0e0;
+      border: 1px solid #2a2d3a;
+      display: none;
+    }
+    #stopBtn:hover { background: #ef4444; border-color: #ef4444; color: white; }
+
+    .upload-btn {
+      background: #1a1d27;
+      color: #e0e0e0;
+      border: 1px solid #2a2d3a;
+    }
+    .upload-btn:hover { border-color: #2563eb; color: #2563eb; }
+
+    #imageInput { display: none; }
+
+    /* ── Sidebar ── */
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .card {
+      background: #1a1d27;
+      border: 1px solid #2a2d3a;
+      border-radius: 12px;
+      padding: 20px;
+    }
+    .card h3 {
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #888;
+      margin-bottom: 16px;
+    }
+
+    /* Compliance meter */
+    .compliance-score {
+      font-size: 52px;
+      font-weight: 700;
+      color: #22c55e;
+      line-height: 1;
+      margin-bottom: 8px;
+      transition: color 0.3s;
+    }
+    .compliance-score.warning { color: #f59e0b; }
+    .compliance-score.danger  { color: #ef4444; }
+
+    .compliance-bar-bg {
+      background: #2a2d3a;
+      border-radius: 99px;
+      height: 8px;
+      margin-top: 10px;
+      overflow: hidden;
+    }
+    .compliance-bar {
+      height: 100%;
+      border-radius: 99px;
+      background: #22c55e;
+      transition: width 0.4s ease, background 0.3s;
+      width: 100%;
+    }
+    .compliance-bar.warning { background: #f59e0b; }
+    .compliance-bar.danger  { background: #ef4444; }
+
+    /* Stat rows */
+    .stat-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 0;
+      border-bottom: 1px solid #2a2d3a;
+      font-size: 14px;
+    }
+    .stat-row:last-child { border-bottom: none; }
+    .stat-label { color: #888; }
+    .stat-value { font-weight: 600; font-size: 16px; }
+    .stat-value.green  { color: #22c55e; }
+    .stat-value.red    { color: #ef4444; }
+    .stat-value.orange { color: #f59e0b; }
+
+    /* Alert feed */
+    .alert-feed {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 220px;
+      overflow-y: auto;
+    }
+    .alert-item {
+      background: #12151f;
+      border: 1px solid #2a2d3a;
+      border-left: 3px solid #ef4444;
+      border-radius: 6px;
+      padding: 8px 12px;
+      font-size: 12px;
+      color: #ccc;
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .alert-item.safe {
+      border-left-color: #22c55e;
+    }
+    .alert-time { color: #555; white-space: nowrap; }
+    .no-alerts { color: #555; font-size: 13px; text-align: center; padding: 20px 0; }
+
+    /* FPS badge */
+    #fpsBadge {
+      position: absolute;
+      top: 12px; left: 12px;
+      background: rgba(0,0,0,0.6);
+      border: 1px solid #2a2d3a;
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 12px;
+      color: #22c55e;
+      font-family: monospace;
+      display: none;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.3; }
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="dot" id="statusDot"></div>
+  <h1>PPE Compliance Monitor</h1>
+  <span id="statusText">Offline</span>
+</header>
+
+<div class="container">
+
+  <!-- ── Left: Video ── -->
+  <div class="video-panel">
+    <div class="video-wrapper">
+      <div class="placeholder" id="placeholder">
+        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
+            d="M15 10l4.553-2.276A1 1 0 0121 8.723v6.554a1 1 0 01-1.447.894L15 14M3 8a2 2 0 012-2h10a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V8z"/>
+        </svg>
+        <p>Start webcam or upload an image</p>
+      </div>
+      <canvas id="outputCanvas"></canvas>
+      <div id="fpsBadge">-- FPS</div>
+    </div>
+
+    <div class="controls">
+      <button id="startBtn">▶ Start Webcam</button>
+      <button id="stopBtn">⏹ Stop</button>
+      <button class="upload-btn" onclick="document.getElementById('imageInput').click()">
+        ⬆ Upload Image
+      </button>
+      <input type="file" id="imageInput" accept="image/*" />
+    </div>
+  </div>
+
+  <!-- ── Right: Sidebar ── -->
+  <div class="sidebar">
+
+    <!-- Compliance score -->
+    <div class="card">
+      <h3>Compliance Rate</h3>
+      <div class="compliance-score" id="complianceScore">--%</div>
+      <div style="font-size:13px; color:#888; margin-top:4px;">workers wearing helmets</div>
+      <div class="compliance-bar-bg">
+        <div class="compliance-bar" id="complianceBar" style="width:0%"></div>
+      </div>
+    </div>
+
+    <!-- Stats -->
+    <div class="card">
+      <h3>Live Stats</h3>
+      <div class="stat-row">
+        <span class="stat-label">✅ Helmets Detected</span>
+        <span class="stat-value green" id="helmetCount">0</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">🚨 Violations</span>
+        <span class="stat-value red" id="violationCount">0</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">👷 Total Workers</span>
+        <span class="stat-value orange" id="totalCount">0</span>
+      </div>
+    </div>
+
+    <!-- Alert feed -->
+    <div class="card">
+      <h3>Alert Feed</h3>
+      <div class="alert-feed" id="alertFeed">
+        <div class="no-alerts" id="noAlerts">No alerts yet</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- Hidden video element for webcam capture -->
+<video id="webcamVideo" autoplay playsinline style="display:none"></video>
+
+<script>
+  const WS_URL = `ws://${location.host}/ws/stream`;
+
+  // ── DOM refs ──
+  const startBtn       = document.getElementById("startBtn");
+  const stopBtn        = document.getElementById("stopBtn");
+  const outputCanvas   = document.getElementById("outputCanvas");
+  const placeholder    = document.getElementById("placeholder");
+  const fpsBadge       = document.getElementById("fpsBadge");
+  const statusDot      = document.getElementById("statusDot");
+  const statusText     = document.getElementById("statusText");
+  const complianceScore = document.getElementById("complianceScore");
+  const complianceBar  = document.getElementById("complianceBar");
+  const helmetCount    = document.getElementById("helmetCount");
+  const violationCount = document.getElementById("violationCount");
+  const totalCount     = document.getElementById("totalCount");
+  const alertFeed      = document.getElementById("alertFeed");
+  const noAlerts       = document.getElementById("noAlerts");
+  const webcamVideo    = document.getElementById("webcamVideo");
+  const imageInput     = document.getElementById("imageInput");
+  const ctx            = outputCanvas.getContext("2d");
+
+  let ws = null;
+  let stream = null;
+  let animFrame = null;
+  let running = false;
+  let lastFrameTime = performance.now();
+  let frameCount = 0;
+  let waitingForResponse = false;
+
+  // ── Status helpers ──
+  function setStatus(label, active) {
+    statusText.textContent = label;
+    statusDot.className = "dot" + (active ? " active" : "");
+  }
+
+  // ── Start webcam ──
+  startBtn.addEventListener("click", async () => {
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { width: 960, height: 540 } });
+      webcamVideo.srcObject = stream;
+      await webcamVideo.play();
+
+      ws = new WebSocket(WS_URL);
+      ws.onopen = () => {
+        running = true;
+        setStatus("Live", true);
+        placeholder.style.display = "none";
+        outputCanvas.style.display = "block";
+        fpsBadge.style.display = "block";
+        startBtn.disabled = true;
+        stopBtn.style.display = "inline-block";
+        sendFrame();
+      };
+
+      ws.onmessage = (event) => {
+        const data = JSON.parse(event.data);
+        if (data.error) { console.error(data.error); return; }
+
+        // Draw annotated frame
+        const img = new Image();
+        img.onload = () => {
+          outputCanvas.width = img.width;
+          outputCanvas.height = img.height;
+          ctx.drawImage(img, 0, 0);
+        };
+        img.src = "data:image/jpeg;base64," + data.frame;
+
+        // Update stats
+        updateStats(data.stats);
+        waitingForResponse = false;
+
+        // FPS
+        frameCount++;
+        const now = performance.now();
+        if (now - lastFrameTime >= 1000) {
+          fpsBadge.textContent = `${frameCount} FPS`;
+          frameCount = 0;
+          lastFrameTime = now;
+        }
+      };
+
+      ws.onerror = () => setStatus("Connection error", false);
+      ws.onclose = () => { if (running) stopWebcam(); };
+
+    } catch (err) {
+      alert("Could not access webcam: " + err.message);
+    }
+  });
+
+  function sendFrame() {
+    if (!running) return;
+    animFrame = requestAnimationFrame(() => {
+      if (!waitingForResponse && ws?.readyState === WebSocket.OPEN) {
+        // Capture frame from video
+        const tmp = document.createElement("canvas");
+        tmp.width = webcamVideo.videoWidth;
+        tmp.height = webcamVideo.videoHeight;
+        tmp.getContext("2d").drawImage(webcamVideo, 0, 0);
+        const b64 = tmp.toDataURL("image/jpeg", 0.8).split(",")[1];
+        ws.send(JSON.stringify({ frame: b64 }));
+        waitingForResponse = true;
+      }
+      sendFrame();
+    });
+  }
+
+  // ── Stop ──
+  stopBtn.addEventListener("click", stopWebcam);
+
+  function stopWebcam() {
+    running = false;
+    cancelAnimationFrame(animFrame);
+    if (ws) { ws.close(); ws = null; }
+    if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+    startBtn.disabled = false;
+    stopBtn.style.display = "none";
+    fpsBadge.style.display = "none";
+    setStatus("Offline", false);
+  }
+
+  // ── Image upload ──
+  imageInput.addEventListener("change", async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    const formData = new FormData();
+    formData.append("file", file);
+
+    setStatus("Processing...", false);
+
+    try {
+      const res = await fetch("/detect/image", { method: "POST", body: formData });
+      const data = await res.json();
+
+      // Show annotated image
+      const img = new Image();
+      img.onload = () => {
+        outputCanvas.width = img.width;
+        outputCanvas.height = img.height;
+        ctx.drawImage(img, 0, 0);
+      };
+      img.src = "data:image/jpeg;base64," + data.annotated_frame;
+
+      placeholder.style.display = "none";
+      outputCanvas.style.display = "block";
+      updateStats(data.stats);
+      setStatus("Image processed", true);
+
+    } catch (err) {
+      alert("Upload failed: " + err.message);
+      setStatus("Error", false);
+    }
+
+    // Reset input so same file can be re-uploaded
+    imageInput.value = "";
+  });
+
+  // ── Update stats UI ──
+  function updateStats(stats) {
+    const pct = stats.compliance_pct;
+
+    complianceScore.textContent = pct + "%";
+    complianceBar.style.width = pct + "%";
+
+    // Color coding
+    const scoreClass = pct >= 80 ? "" : pct >= 50 ? "warning" : "danger";
+    complianceScore.className = "compliance-score " + scoreClass;
+    complianceBar.className   = "compliance-bar "   + scoreClass;
+
+    helmetCount.textContent    = stats.helmet_count;
+    violationCount.textContent = stats.violation_count;
+    totalCount.textContent     = stats.total_heads;
+
+    // Add alert if violation
+    if (stats.violation_count > 0) {
+      addAlert(`${stats.violation_count} worker(s) without helmet`, false);
+    }
+  }
+
+  // ── Alert feed (max 20 entries) ──
+  function addAlert(message, safe = false) {
+    noAlerts.style.display = "none";
+    const time = new Date().toLocaleTimeString();
+    const div = document.createElement("div");
+    div.className = "alert-item" + (safe ? " safe" : "");
+    div.innerHTML = `<span>${message}</span><span class="alert-time">${time}</span>`;
+    alertFeed.prepend(div);
+    // Keep max 20
+    while (alertFeed.children.length > 21) {
+      alertFeed.removeChild(alertFeed.lastChild);
+    }
+  }
+</script>
+</body>
+</html>
